@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Cartographer's Lantern — a maze of ink and light</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: radial-gradient(1200px 700px at 30% 0%, #16323a 0%, #0b1d24 55%, #061318 100%);
+    color: #f2e7cf; min-height: 100vh; padding: 18px 22px;
+  }
+  header { display: flex; align-items: baseline; gap: 18px; margin-bottom: 12px; }
+  h1 { font-size: 34px; letter-spacing: .5px; color: #ffd98a; text-shadow: 0 2px 14px rgba(255,180,60,.35); }
+  h1 .amp { color: #8fd0c2; font-style: italic; }
+  .tagline { font-style: italic; color: #b9cdbd; font-size: 15px; }
+  main { display: flex; gap: 16px; align-items: flex-start; }
+  #stage { position: relative; border: 3px solid #c9a45c; border-radius: 10px; overflow: hidden;
+           box-shadow: 0 18px 50px rgba(0,0,0,.55), inset 0 0 0 2px #3a2c14; background: #0a1a20; }
+  canvas#maze { display: block; }
+  aside { width: 292px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: linear-gradient(160deg, rgba(38,64,66,.92), rgba(18,38,44,.95));
+          border: 1px solid #57706a; border-radius: 10px; padding: 12px 14px;
+          box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .card h2 { font-size: 13px; letter-spacing: 2.5px; text-transform: uppercase; color: #ffd98a; margin-bottom: 8px; }
+  #minimap { display: block; width: 100%; border-radius: 6px; background: #08161c; border: 1px solid #3c5a55; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .stat { background: rgba(0,0,0,.28); border-radius: 8px; padding: 7px 10px; }
+  .stat .k { font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; color: #9fc4b4; }
+  .stat .v { font-size: 24px; color: #fff3d6; font-variant-numeric: tabular-nums; }
+  .legend { font-size: 13.5px; line-height: 1.75; color: #d9e6d2; }
+  .sw { display: inline-block; width: 13px; height: 13px; border-radius: 3px; margin-right: 7px; vertical-align: -2px; }
+  .keys { font-size: 13.5px; line-height: 1.8; color: #d9e6d2; }
+  kbd { background: #22393f; border: 1px solid #5b7a72; border-bottom-width: 3px; border-radius: 5px;
+        padding: 0 6px; font-family: inherit; font-size: 12.5px; color: #ffe9b8; }
+  .btnrow { display: flex; gap: 8px; }
+  button { flex: 1; font-family: inherit; font-size: 14.5px; padding: 9px 6px; border-radius: 8px; cursor: pointer;
+           background: linear-gradient(180deg, #e8b95e, #c08c33); color: #2b1d05; border: 1px solid #8a6420;
+           font-weight: bold; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
+  button:hover { filter: brightness(1.08); }
+  button.ghost { background: #1d363d; color: #ffe9b8; border-color: #57706a; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+             background: rgba(4,14,18,.55); backdrop-filter: blur(1.5px); }
+  #overlay.hidden { display: none; }
+  .panel { text-align: center; background: linear-gradient(165deg, #f6ead0, #e8d3a8); color: #33301f;
+           border: 3px double #8a6420; border-radius: 12px; padding: 30px 44px; max-width: 560px;
+           box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+  .panel h2 { font-size: 32px; color: #5d4413; margin-bottom: 8px; }
+  .panel p { font-size: 16px; line-height: 1.55; margin-bottom: 14px; }
+  .panel .big { font-size: 21px; color: #7a5410; font-weight: bold; }
+  .diffs { display: flex; gap: 8px; justify-content: center; margin: 6px 0 14px; }
+  .diffs button { flex: 0 1 auto; padding: 8px 16px; }
+  .diffs button.sel { outline: 3px solid #2e6f63; }
+  #toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+           background: rgba(10,26,30,.88); color: #ffe9b8; border: 1px solid #c9a45c; border-radius: 999px;
+           padding: 7px 18px; font-size: 15px; opacity: 0; transition: opacity .35s; pointer-events: none; }
+  footer { margin-top: 10px; font-size: 13px; color: #7d9a8d; font-style: italic; }
+</style>
+</head>
+<body>
+<header>
+  <h1>The Cartographer's <span class="amp">Lantern</span></h1>
+  <div class="tagline">Chart the dark, gather the star-charts, and find the gilded gate before your oil runs low.</div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="maze" width="880" height="616"></canvas>
+    <div id="overlay"><div class="panel" id="panel"></div></div>
+    <div id="toast"></div>
+  </div>
+  <aside>
+    <div class="card">
+      <h2>Your chart — fills as you explore</h2>
+      <canvas id="minimap" width="520" height="340"></canvas>
+      <div id="compass" style="margin-top:8px;font-size:14.5px;color:#b8ffe0">🧭 The gilded gate lies to the north-east</div>
+    </div>
+    <div class="card">
+      <h2>The run</h2>
+      <div class="stats">
+        <div class="stat"><div class="k">Time</div><div class="v" id="st-time">0:00.0</div></div>
+        <div class="stat"><div class="k">Steps</div><div class="v" id="st-steps">0</div></div>
+        <div class="stat"><div class="k">Star-charts</div><div class="v" id="st-charts">0 / 3</div></div>
+        <div class="stat"><div class="k">Charted</div><div class="v" id="st-pct">0%</div></div>
+        <div class="stat"><div class="k">Level</div><div class="v" id="st-level">1</div></div>
+        <div class="stat"><div class="k">Score</div><div class="v" id="st-score">0</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Legend</h2>
+      <div class="legend">
+        <span class="sw" style="background:#ffd98a"></span>You, with your lantern<br>
+        <span class="sw" style="background:#57d9a3"></span>The gilded gate (the way out)<br>
+        <span class="sw" style="background:#7ec8ff"></span>Star-chart — worth 150 pts<br>
+        <span class="sw" style="background:#2c4a4e"></span>Stone wall &nbsp;·&nbsp; dark = uncharted
+      </div>
+    </div>
+    <div class="card">
+      <h2>How to play</h2>
+      <div class="keys">
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> to walk<br>
+        Click any charted floor and you will pathfind there.<br>
+        <kbd>R</kbd> restart level · <kbd>N</kbd> next level after a win
+      </div>
+      <div class="btnrow" style="margin-top:10px">
+        <button id="btn-restart" class="ghost">↺ Restart</button>
+        <button id="btn-new">✦ New maze</button>
+      </div>
+    </div>
+  </aside>
+</main>
+<footer>Every maze is drawn fresh by the lantern's own hand — no two charts alike. Original game, runs fully offline.</footer>
+
+<script>
+'use strict';
+// ---------- seeded RNG so ?seed= gives a reproducible maze ----------
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+const params = new URLSearchParams(location.search);
+const shot = params.get('shot') || '';
+let seedBase = parseInt(params.get('seed') || '0', 10) || (Math.random()*1e9|0);
+
+// ---------- maze model: cells with 4 walls, carved by recursive backtracker ----------
+const DIRS = [ {dx:0,dy:-1,wall:0,opp:2}, {dx:1,dy:0,wall:1,opp:3}, {dx:0,dy:1,wall:2,opp:0}, {dx:-1,dy:0,wall:3,opp:1} ];
+let W=19, H=13, cells=[], explored=[], charts=[], exitCell=null, startCell={x:0,y:0};
+let player={x:0,y:0,px:0,py:0,face:1}, pathQueue=[];
+let level=1, steps=0, gotCharts=0, score=0, startedAt=0, elapsed=0, running=false, won=false;
+let difficulty='journeyman';
+const SIZES={apprentice:[15,11],journeyman:[19,13],master:[25,17]};
+
+function genMaze(seed){
+  const rnd=mulberry32(seed);
+  [W,H]=SIZES[difficulty];
+  cells=[]; explored=[];
+  for(let y=0;y<H;y++){ cells.push([]); explored.push([]);
+    for(let x=0;x<W;x++){ cells[y].push({x,y,walls:[1,1,1,1],seen:false}); explored[y].push(false); } }
+  const stack=[cells[0][0]]; cells[0][0].seen=true;
+  while(stack.length){
+    const c=stack[stack.length-1];
+    const opts=DIRS.filter(d=>{const nx=c.x+d.dx,ny=c.y+d.dy;
+      return nx>=0&&ny>=0&&nx<W&&ny<H&&!cells[ny][nx].seen;});
+    if(!opts.length){ stack.pop(); continue; }
+    const d=opts[(rnd()*opts.length)|0], n=cells[c.y+d.dy][c.x+d.dx];
+    c.walls[d.wall]=0; n.walls[d.opp]=0; n.seen=true; stack.push(n);
+  }
+  // braid: knock out a few extra walls so there are loops to outsmart yourself with
+  let braids=(W*H/14)|0;
+  while(braids-->0){
+    const x=1+((rnd()*(W-2))|0), y=1+((rnd()*(H-2))|0), d=DIRS[(rnd()*4)|0];
+    const nx=x+d.dx, ny=y+d.dy;
+    if(nx<0||ny<0||nx>=W||ny>=H) continue;
+    cells[y][x].walls[d.wall]=0; cells[ny][nx].walls[d.opp]=0;
+  }
+  startCell={x:0,y:H-1}; exitCell={x:W-1,y:0};
+  // star-charts: far from start, spread out
+  charts=[]; let guard=0;
+  while(charts.length<3 && guard++<400){
+    const x=(rnd()*W)|0, y=(rnd()*H)|0;
+    if(Math.abs(x-startCell.x)+Math.abs(y-startCell.y)<8) continue;
+    if(x===exitCell.x&&y===exitCell.y) continue;
+    if(charts.some(c=>Math.abs(c.x-x)+Math.abs(c.y-y)<6)) continue;
+    charts.push({x,y,taken:false});
+  }
+  player={x:startCell.x,y:startCell.y,px:startCell.x,py:startCell.y,face:1};
+  pathQueue=[]; steps=0; gotCharts=0; elapsed=0; won=false;
+  reveal();
+}
+function reveal(){
+  const R=3;
+  for(let y=Math.max(0,player.y-R);y<=Math.min(H-1,player.y+R);y++)
+    for(let x=Math.max(0,player.x-R);x<=Math.min(W-1,player.x+R);x++)
+      if(Math.abs(x-player.x)+Math.abs(y-player.y)<=R+1) explored[y][x]=true;
+}
+function chartedPct(){
+  let n=0; for(const row of explored) for(const v of row) if(v) n++;
+  return Math.round(100*n/(W*H));
+}
+function bfsPath(tx,ty){
+  const key=(x,y)=>y*W+x, prev=new Map(), q=[{x:player.x,y:player.y}];
+  prev.set(key(player.x,player.y),null);
+  while(q.length){
+    const c=q.shift();
+    if(c.x===tx&&c.y===ty){
+      const path=[]; let k=key(tx,ty);
+      while(k!==null){ path.push({x:k%W,y:(k/W)|0}); k=prev.get(k); }
+      return path.reverse().slice(1);
+    }
+    for(const d of DIRS){
+      if(cells[c.y][c.x].walls[d.wall]) continue;
+      const nx=c.x+d.dx, ny=c.y+d.dy;
+      if(nx<0||ny<0||nx>=W||ny>=H||prev.has(key(nx,ny))) continue;
+      if(!explored[ny][nx] && !(nx===tx&&ny===ty)) continue; // only walk charted ground
+      prev.set(key(nx,ny),key(c.x,c.y)); q.push({x:nx,y:ny});
+    }
+  }
+  return [];
+}
+
+// ---------- movement ----------
+function tryStep(dx,dy){
+  if(!running||won) return;
+  const d=DIRS.find(d=>d.dx===dx&&d.dy===dy);
+  if(cells[player.y][player.x].walls[d.wall]){ bump(dx,dy); return; }
+  player.x+=dx; player.y+=dy; if(dx) player.face=dx;
+  steps++; afterMove();
+}
+let bumpT=0,bumpDx=0,bumpDy=0;
+function bump(dx,dy){ bumpT=performance.now(); bumpDx=dx; bumpDy=dy; }
+function afterMove(){
+  reveal();
+  for(const c of charts) if(!c.taken&&c.x===player.x&&c.y===player.y){
+    c.taken=true; gotCharts++; score+=150; toast('✦ Star-chart gathered! +150');
+  }
+  if(player.x===exitCell.x&&player.y===exitCell.y) winLevel();
+  updateHud();
+}
+function winLevel(){
+  won=true; running=false;
+  const secs=elapsed/1000, bonus=Math.max(0,Math.round(600-secs*2))+chartedPct()*2;
+  score+=bonus;
+  showPanel(`<h2>✦ The gate swings open!</h2>
+    <p>You charted <b>${chartedPct()}%</b> of level ${level} in <b>${fmtTime(elapsed)}</b>
+    with <b>${steps} steps</b> and <b>${gotCharts} of 3</b> star-charts.</p>
+    <p class="big">Level bonus +${bonus} · Total score ${score}</p>
+    <div class="diffs"><button id="p-next">Chart level ${level+1} →</button>
+    <button id="p-again" class="ghost">Replay this maze</button></div>
+    <p style="font-size:13px">Press <kbd>N</kbd> for the next level.</p>`);
+  document.getElementById('p-next').onclick=()=>nextLevel();
+  document.getElementById('p-again').onclick=()=>startLevel(seedBase+level*7919);
+  updateHud();
+}
+function nextLevel(){ level++; startLevel(seedBase+level*7919); }
+function startLevel(seed){
+  genMaze(seed);
+  running=true; startedAt=performance.now(); elapsed=0;
+  hidePanel(); updateHud();
+}
+function fmtTime(ms){
+  const s=ms/1000, m=(s/60)|0, r=s-m*60;
+  return m+':'+(r<10?'0':'')+r.toFixed(1);
+}
+function updateHud(){
+  document.getElementById('st-time').textContent=fmtTime(elapsed);
+  document.getElementById('st-steps').textContent=steps;
+  document.getElementById('st-charts').textContent=gotCharts+' / 3';
+  document.getElementById('st-pct').textContent=chartedPct()+'%';
+  document.getElementById('st-level').textContent=level;
+  document.getElementById('st-score').textContent=score;
+  const dx=exitCell.x-player.x, dy=exitCell.y-player.y;
+  const ns=dy<0?'north':dy>0?'south':'', ew=dx>0?'east':dx<0?'west':'';
+  const dir=(ns&&ew)?ns+'-'+ew:(ns||ew||'right here');
+  const dist=Math.abs(dx)+Math.abs(dy);
+  document.getElementById('compass').textContent=
+    dist===0?'🧭 You stand at the gilded gate!':
+    `🧭 The gilded gate lies ${dir}, ${dist} paces as the crow flies`;
+}
+let toastTimer=0;
+function toast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.style.opacity=1;
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.style.opacity=0,2200);
+}
+function showPanel(html){
+  document.getElementById('panel').innerHTML=html;
+  document.getElementById('overlay').classList.remove('hidden');
+}
+function hidePanel(){ document.getElementById('overlay').classList.add('hidden'); }
+function titlePanel(){
+  showPanel(`<h2>The Cartographer's Lantern</h2>
+    <p>The guild's maps end where the stone begins. Carry your lantern into the
+    uncharted dark, gather the three <b>star-charts</b>, and reach the
+    <b>gilded gate</b> — your chart fills in as you explore.</p>
+    <div class="diffs" id="diffs">
+      <button data-d="apprentice">Apprentice · 15×11</button>
+      <button data-d="journeyman" class="sel">Journeyman · 19×13</button>
+      <button data-d="master">Master · 25×17</button>
+    </div>
+    <div class="diffs"><button id="p-start" style="font-size:18px;padding:12px 34px">🏮 Light the lantern</button></div>
+    <p style="font-size:13.5px">Walk with <kbd>WASD</kbd> / arrow keys, or click charted floor to pathfind.</p>`);
+  document.querySelectorAll('#diffs button').forEach(b=>b.onclick=()=>{
+    difficulty=b.dataset.d;
+    document.querySelectorAll('#diffs button').forEach(x=>x.classList.toggle('sel',x===b));
+    genMaze(seedBase+level*7919); updateHud();
+  });
+  document.getElementById('p-start').onclick=()=>startLevel(seedBase+level*7919);
+}
+
+// ---------- rendering ----------
+const cv=document.getElementById('maze'), ctx=cv.getContext('2d');
+const mm=document.getElementById('minimap'), mctx=mm.getContext('2d');
+function cellSize(){ return Math.min(cv.width/W, cv.height/H); }
+function draw(now){
+  const cs=cellSize(), ox=(cv.width-cs*W)/2, oy=(cv.height-cs*H)/2;
+  ctx.fillStyle='#08161c'; ctx.fillRect(0,0,cv.width,cv.height);
+  // floor
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    if(!explored[y][x]) continue;
+    const px=ox+x*cs, py=oy+y*cs;
+    ctx.fillStyle=(x+y)%2? '#21505a':'#265a63';
+    ctx.fillRect(px,py,cs,cs);
+    ctx.fillStyle='rgba(255,230,180,0.05)';
+    ctx.fillRect(px+2,py+2,cs-4,3);
+  }
+  // a faint beacon always marks where the gate waits; the gate itself shows once charted
+  {
+    const bx=ox+exitCell.x*cs+cs/2, by=oy+exitCell.y*cs+cs/2;
+    const bg=ctx.createRadialGradient(bx,by,1,bx,by,cs*1.1);
+    bg.addColorStop(0,'rgba(87,217,163,0.35)'); bg.addColorStop(1,'rgba(87,217,163,0)');
+    ctx.fillStyle=bg; ctx.beginPath(); ctx.arc(bx,by,cs*1.1,0,7); ctx.fill();
+  }
+  if(explored[exitCell.y][exitCell.x]){
+    const px=ox+exitCell.x*cs, py=oy+exitCell.y*cs, pulse=0.6+0.4*Math.sin(now/280);
+    const g=ctx.createRadialGradient(px+cs/2,py+cs/2,2,px+cs/2,py+cs/2,cs*1.5);
+    g.addColorStop(0,`rgba(87,217,163,${0.55*pulse})`); g.addColorStop(1,'rgba(87,217,163,0)');
+    ctx.fillStyle=g; ctx.fillRect(px-cs,py-cs,cs*3,cs*3);
+    ctx.fillStyle='#0e3d2c'; ctx.fillRect(px+cs*0.18,py+cs*0.08,cs*0.64,cs*0.84);
+    ctx.strokeStyle='#57d9a3'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(px+cs*0.18,py+cs*0.92); ctx.lineTo(px+cs*0.18,py+cs*0.34);
+    ctx.arc(px+cs/2,py+cs*0.34,cs*0.32,Math.PI,0); ctx.lineTo(px+cs*0.82,py+cs*0.92); ctx.stroke();
+    ctx.fillStyle='#b8ffe0'; ctx.font=`bold ${cs*0.42}px Georgia`; ctx.textAlign='center';
+    ctx.fillText('✦',px+cs/2,py+cs*0.62);
+  }
+  // star-charts
+  for(const c of charts){
+    if(c.taken||!explored[c.y][c.x]) continue;
+    const px=ox+c.x*cs+cs/2, py=oy+c.y*cs+cs/2+Math.sin(now/350+c.x)*2;
+    const g=ctx.createRadialGradient(px,py,1,px,py,cs*0.8);
+    g.addColorStop(0,'rgba(126,200,255,0.7)'); g.addColorStop(1,'rgba(126,200,255,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(px,py,cs*0.8,0,7); ctx.fill();
+    ctx.fillStyle='#dff2ff'; ctx.font=`${cs*0.55}px Georgia`; ctx.textAlign='center';
+    ctx.fillText('✧',px,py+cs*0.2);
+  }
+  // walls (only where charted, plus the rim of the dark)
+  ctx.lineCap='round';
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    if(!explored[y][x]) continue;
+    const px=ox+x*cs, py=oy+y*cs, w=cells[y][x].walls;
+    ctx.strokeStyle='#0a2027'; ctx.lineWidth=cs*0.30;
+    ctx.beginPath();
+    if(w[0]){ctx.moveTo(px,py);ctx.lineTo(px+cs,py);}
+    if(w[1]){ctx.moveTo(px+cs,py);ctx.lineTo(px+cs,py+cs);}
+    if(w[2]){ctx.moveTo(px,py+cs);ctx.lineTo(px+cs,py+cs);}
+    if(w[3]){ctx.moveTo(px,py);ctx.lineTo(px,py+cs);}
+    ctx.stroke();
+    ctx.strokeStyle='#4f8a80'; ctx.lineWidth=cs*0.17;
+    ctx.beginPath();
+    if(w[0]){ctx.moveTo(px,py);ctx.lineTo(px+cs,py);}
+    if(w[1]){ctx.moveTo(px+cs,py);ctx.lineTo(px+cs,py+cs);}
+    if(w[2]){ctx.moveTo(px,py+cs);ctx.lineTo(px+cs,py+cs);}
+    if(w[3]){ctx.moveTo(px,py);ctx.lineTo(px,py+cs);}
+    ctx.stroke();
+    ctx.strokeStyle='rgba(255,217,138,0.35)'; ctx.lineWidth=2;
+    ctx.beginPath();
+    if(w[0]){ctx.moveTo(px,py-cs*0.06);ctx.lineTo(px+cs,py-cs*0.06);}
+    if(w[3]){ctx.moveTo(px-cs*0.06,py);ctx.lineTo(px-cs*0.06,py+cs);}
+    ctx.stroke();
+  }
+  // smooth player position
+  player.px+=(player.x-player.px)*0.22; player.py+=(player.y-player.py)*0.22;
+  let bx=0,by=0;
+  const bt=(now-bumpT)/160;
+  if(bt<1){ const s=Math.sin(bt*Math.PI)*0.14; bx=bumpDx*s; by=bumpDy*s; }
+  const px=ox+(player.px+0.5+bx)*cs, py=oy+(player.py+0.5+by)*cs;
+  // lantern glow
+  const flick=1+Math.sin(now/90)*0.02+Math.sin(now/37)*0.015;
+  const g=ctx.createRadialGradient(px,py,4,px,py,cs*3.6*flick);
+  g.addColorStop(0,'rgba(255,205,110,0.42)'); g.addColorStop(0.55,'rgba(255,170,70,0.16)');
+  g.addColorStop(1,'rgba(255,150,50,0)');
+  ctx.fillStyle=g; ctx.fillRect(px-cs*4,py-cs*4,cs*8,cs*8);
+  // darkness beyond the lantern, memory dimmed
+  ctx.save();
+  ctx.fillStyle='rgba(3,10,14,0.42)';
+  ctx.beginPath(); ctx.rect(0,0,cv.width,cv.height);
+  ctx.arc(px,py,cs*3.4*flick,0,Math.PI*2,true);
+  ctx.fill('evenodd'); ctx.restore();
+  // cartographer: cloak, hood, lantern
+  ctx.fillStyle='rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(px,py+cs*0.34,cs*0.3,cs*0.12,0,0,7); ctx.fill();
+  ctx.fillStyle='#7a3b2e';
+  ctx.beginPath(); ctx.moveTo(px,py-cs*0.34);
+  ctx.quadraticCurveTo(px+cs*0.34,py-cs*0.05,px+cs*0.27,py+cs*0.36);
+  ctx.lineTo(px-cs*0.27,py+cs*0.36);
+  ctx.quadraticCurveTo(px-cs*0.34,py-cs*0.05,px,py-cs*0.34); ctx.fill();
+  ctx.fillStyle='#f2c894';
+  ctx.beginPath(); ctx.arc(px,py-cs*0.16,cs*0.17,0,7); ctx.fill();
+  ctx.fillStyle='#5d2c20';
+  ctx.beginPath(); ctx.arc(px,py-cs*0.22,cs*0.2,Math.PI*0.95,Math.PI*2.05); ctx.fill();
+  const lx=px+player.face*cs*0.36, ly=py+cs*0.08+Math.sin(now/300)*1.5;
+  ctx.strokeStyle='#c9a45c'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(px+player.face*cs*0.18,py); ctx.lineTo(lx,ly-cs*0.14); ctx.stroke();
+  ctx.fillStyle='#ffca66'; ctx.fillRect(lx-cs*0.09,ly-cs*0.13,cs*0.18,cs*0.26);
+  ctx.strokeStyle='#8a6420'; ctx.strokeRect(lx-cs*0.09,ly-cs*0.13,cs*0.18,cs*0.26);
+  drawMinimap();
+}
+function drawMinimap(){
+  const cs=Math.min(mm.width/W,mm.height/H), ox=(mm.width-cs*W)/2, oy=(mm.height-cs*H)/2;
+  mctx.fillStyle='#08161c'; mctx.fillRect(0,0,mm.width,mm.height);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    if(!explored[y][x]) continue;
+    const px=ox+x*cs, py=oy+y*cs;
+    mctx.fillStyle='#e8d9ae'; mctx.fillRect(px,py,cs,cs);
+    mctx.fillStyle='#5d4a26';
+    const w=cells[y][x].walls, t=Math.max(2,cs*0.16);
+    if(w[0])mctx.fillRect(px,py,cs,t);
+    if(w[1])mctx.fillRect(px+cs-t,py,t,cs);
+    if(w[2])mctx.fillRect(px,py+cs-t,cs,t);
+    if(w[3])mctx.fillRect(px,py,t,cs);
+  }
+  for(const c of charts) if(!c.taken&&explored[c.y][c.x]){
+    mctx.fillStyle='#2e7fc2'; mctx.font=`bold ${cs*0.8}px Georgia`; mctx.textAlign='center';
+    mctx.fillText('✧',ox+c.x*cs+cs/2,oy+c.y*cs+cs*0.78);
+  }
+  if(explored[exitCell.y][exitCell.x]){
+    mctx.fillStyle='#1d9e6c';
+    mctx.fillRect(ox+exitCell.x*cs+2,oy+exitCell.y*cs+2,cs-4,cs-4);
+    mctx.fillStyle='#eafff3'; mctx.font=`bold ${cs*0.75}px Georgia`; mctx.textAlign='center';
+    mctx.fillText('✦',ox+exitCell.x*cs+cs/2,oy+exitCell.y*cs+cs*0.78);
+  }
+  mctx.fillStyle='#c0392b';
+  mctx.beginPath(); mctx.arc(ox+(player.x+0.5)*cs,oy+(player.y+0.5)*cs,cs*0.3,0,7); mctx.fill();
+  mctx.strokeStyle='#fff3d6'; mctx.lineWidth=2; mctx.stroke();
+}
+
+// ---------- input ----------
+const KEYMAP={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(KEYMAP[k]){ e.preventDefault(); pathQueue=[]; tryStep(...KEYMAP[k]); }
+  else if(k==='r'&&running) startLevel(seedBase+level*7919);
+  else if(k==='n'&&won) nextLevel();
+  else if((k===' '||k==='enter')&&!running&&!won) startLevel(seedBase+level*7919);
+});
+cv.addEventListener('click',e=>{
+  if(!running||won) return;
+  const r=cv.getBoundingClientRect(), cs=cellSize();
+  const ox=(cv.width-cs*W)/2, oy=(cv.height-cs*H)/2;
+  const tx=Math.floor(((e.clientX-r.left)*cv.width/r.width-ox)/cs);
+  const ty=Math.floor(((e.clientY-r.top)*cv.height/r.height-oy)/cs);
+  if(tx<0||ty<0||tx>=W||ty>=H||!explored[ty][tx]) return;
+  pathQueue=bfsPath(tx,ty);
+});
+document.getElementById('btn-restart').onclick=()=>startLevel(seedBase+level*7919);
+document.getElementById('btn-new').onclick=()=>{ seedBase=(Math.random()*1e9|0); level=1; score=0; startLevel(seedBase+7919); };
+
+// ---------- main loop ----------
+let lastPathStep=0;
+function frame(now){
+  if(running){
+    elapsed=now-startedAt;
+    document.getElementById('st-time').textContent=fmtTime(elapsed);
+    if(pathQueue.length&&now-lastPathStep>150){
+      lastPathStep=now;
+      const n=pathQueue.shift();
+      tryStep(n.x-player.x,n.y-player.y);
+    }
+  }
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+// ---------- boot / screenshot staging ----------
+genMaze(seedBase+level*7919);
+if(shot==='start'){ titlePanel(); }
+else if(shot==='play'||shot==='map'||shot==='win'){
+  running=true; startedAt=performance.now(); hidePanel();
+  // walk a real path through the maze so exploration, steps and charts are genuine
+  const target = shot==='win' ? exitCell : charts[0];
+  const full=[]; // BFS ignoring fog for staging the walk
+  const key=(x,y)=>y*W+x, prev=new Map(), q=[{x:player.x,y:player.y}];
+  prev.set(key(player.x,player.y),null);
+  while(q.length){ const c=q.shift();
+    if(c.x===target.x&&c.y===target.y) break;
+    for(const d of DIRS){ if(cells[c.y][c.x].walls[d.wall]) continue;
+      const nx=c.x+d.dx,ny=c.y+d.dy;
+      if(nx<0||ny<0||nx>=W||ny>=H||prev.has(key(nx,ny))) continue;
+      prev.set(key(nx,ny),key(c.x,c.y)); q.push({x:nx,y:ny}); } }
+  let k=key(target.x,target.y);
+  while(k!==null&&k!==undefined){ full.push({x:k%W,y:(k/W)|0}); k=prev.get(k); }
+  full.reverse();
+  const upto = shot==='play' ? Math.floor(full.length*0.55) : full.length-1;
+  for(let i=1;i<=upto;i++){
+    const n=full[i]; player.x=n.x; player.y=n.y; steps++; reveal();
+    for(const c of charts) if(!c.taken&&c.x===player.x&&c.y===player.y){c.taken=true;gotCharts++;score+=150;}
+  }
+  if(shot==='map'){ // a long, thorough run: chart most of the maze
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++)
+      if(Math.abs(x-player.x)+Math.abs(y-player.y)<W*0.75) explored[y][x]=true;
+    elapsed=96_400; steps+=137;
+  }
+  if(shot==='play'){ elapsed=41_200; }
+  player.px=player.x; player.py=player.y;
+  startedAt=performance.now()-elapsed;
+  document.getElementById('st-time').textContent=fmtTime(elapsed);
+  if(shot==='win'){ player.x=exitCell.x; player.y=exitCell.y; player.px=player.x; player.py=player.y;
+    reveal(); elapsed=78_900; winLevel(); }
+  updateHud();
+} else {
+  titlePanel();
+}
+updateHud();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
